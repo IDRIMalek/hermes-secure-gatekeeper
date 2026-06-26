@@ -22,6 +22,9 @@ Ce projet offre une **architecture zero-trust** :
 | ✅ Agent agit sans ton accord | → **Sondage Telegram** Oui/Non avant chaque action critique |
 | ✅ Cache fichier de tokens | → **Zéro cache** : chaque lecture va directement dans Bitwarden |
 | ✅ Pas de traçabilité | → **Logs horodatés** de chaque confirmation |
+| ✅ Timer invisible | → **Timer visible** dans la question du sondage (⏱ Xs) |
+| ✅ Aucun rappel | → **Rappels** automatiques à 50% et 75% du timeout |
+| ✅ Abandon après timeout | → **Re-sondage** avec clavier "🔁 Relancer" (3 tentatives max) |
 | ✅ Verrouillage fournisseur | → **Provider-agnostic**, fonctionne avec tout LLM |
 
 ---
@@ -173,6 +176,11 @@ Avant toute commande sudo ou destructive :
 ```
 
 ### Claude Code / Codex
+
+Voir les guides dédiés :
+
+- 📘 [Intégration Claude Code CLI](docs/claude-code-integration.md)
+- 📘 [Intégration Codex CLI](docs/codex-integration.md)
 
 ```bash
 # Ajoute ceci à ton workflow

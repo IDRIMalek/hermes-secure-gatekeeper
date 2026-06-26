@@ -39,10 +39,10 @@ fi
 
 echo "🔐 Sondage : ${ACTION}"
 
-# ── 1. Envoyer le sondage Telegram ──
+# ── 1. Envoyer le sondage Telegram (P5: timer visible) ──
 POLL_RESP="$(curl -s -X POST "https://api.telegram.org/bot${TOKEN}/sendPoll" \
   -d "chat_id=${CHAT_ID}" \
-  -d "question=🔐 Confirmation: ${ACTION}" \
+  -d "question=🔐 Confirmation: ${ACTION} (⏱ ${TIMEOUT}s)" \
   -d 'options=["✅ Oui, confirmer","❌ Non, bloquer"]' \
   -d "is_anonymous=false" \
   -d "allows_multiple_answers=false")"
@@ -60,9 +60,40 @@ fi
 MSG_ID="$(echo "${POLL_RESP}" | python3 -c "import json,sys;print(json.load(sys.stdin)['result']['message_id'])")"
 echo "✅ Sondage #${MSG_ID} envoyé"
 
-# ── 4. Attendre la réponse (via poll-helper.py) ──
-python3 "${PROJECT_ROOT}/scripts/poll-helper.py" "${TOKEN}" "${CHAT_ID}" "${MSG_ID}" "${TIMEOUT}"
-RC=$?
+# ── 4. Attendre la réponse (P5: loop re-sondage) ──
+RETRY_COUNT=0
+MAX_RETRIES=3
+while true; do
+    python3 "${PROJECT_ROOT}/scripts/poll-helper.py" "${TOKEN}" "${CHAT_ID}" "${MSG_ID}" "${TIMEOUT}"
+    RC=$?
+
+    if [ "${RC}" = "42" ] && [ "${RETRY_COUNT}" -lt "${MAX_RETRIES}" ]; then
+        RETRY_COUNT=$((RETRY_COUNT + 1))
+        logger "RETRY_${RETRY_COUNT}" "${ACTION}" "${CHAT_ID}"
+        echo "🔄 Re-sondage #${RETRY_COUNT}..."
+
+        # Envoyer un nouveau sondage
+        POLL_RESP="$(curl -s -X POST "https://api.telegram.org/bot${TOKEN}/sendPoll" \
+          -d "chat_id=${CHAT_ID}" \
+          -d "question=🔐 Re-sondage #${RETRY_COUNT}: ${ACTION} (⏱ ${TIMEOUT}s)" \
+          -d 'options=["✅ Oui, confirmer","❌ Non, bloquer"]' \
+          -d "is_anonymous=false" \
+          -d "allows_multiple_answers=false")"
+
+        OK_FLAG="$(echo "${POLL_RESP}" | python3 -c "import json,sys;print(json.load(sys.stdin).get('ok',''))")"
+        if [ "${OK_FLAG}" != "True" ]; then
+            echo "❌ Erreur re-sondage"
+            logger "ERREUR_RESONDAGE" "${ACTION}" "${CHAT_ID}"
+            exit 1
+        fi
+
+        MSG_ID="$(echo "${POLL_RESP}" | python3 -c "import json,sys;print(json.load(sys.stdin)['result']['message_id'])")"
+        echo "✅ Nouveau sondage #${MSG_ID} envoyé"
+        continue
+    fi
+
+    break
+done
 
 # ── 5. Notifier + Logger (P2) ──
 if [ "${RC}" = "0" ]; then

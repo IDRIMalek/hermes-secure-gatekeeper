@@ -18,9 +18,10 @@ Ce projet offre une **architecture zero-trust** :
 
 | Problème | Solution |
 |----------|----------|
-| ✅ Tokens en clair dans les prompts | → Stockage dans **Bitwarden**, lecture via MCP |
+| ✅ Tokens en clair dans les prompts | → Stockage dans **Bitwarden**, lecture via `get-secret.sh` |
 | ✅ Agent agit sans ton accord | → **Sondage Telegram** Oui/Non avant chaque action critique |
-| ✅ Pas de traçabilité | → Logs horodatés des confirmations |
+| ✅ Cache fichier de tokens | → **Zéro cache** : chaque lecture va directement dans Bitwarden |
+| ✅ Pas de traçabilité | → **Logs horodatés** de chaque confirmation |
 | ✅ Verrouillage fournisseur | → **Provider-agnostic**, fonctionne avec tout LLM |
 
 ---
@@ -101,6 +102,25 @@ bash scripts/send-poll.sh "Action critique" 1749765412 120
 
 # Notification simple
 bash scripts/send-confirmation.sh "Déploiement terminé"
+```
+
+### Configuration requise (Bitwarden)
+
+Le système lit **directement dans Bitwarden** — aucun fichier token sur le disque :
+
+| Entrée Bitwarden | Contenu |
+|-----------------|---------|
+| `telegram_confirm_bot` | Token de ton bot Telegram (créé via @BotFather) |
+| `telegram_chat_id` | (Optionnel) Ton chat ID Telegram |
+
+### Logs
+
+Toutes les confirmations sont horodatées dans `~/.local/share/hermes-gatekeeper/logs/confirmations.log` :
+
+```
+2026-06-26 15:30:12 | Redémarrer le serveur | CONFIRMÉ | 1749765412
+2026-06-26 15:31:05 | Supprimer la base | BLOQUÉ | 1749765412
+2026-06-26 15:32:00 | Déploiement prod | NOTIFICATION | 1749765412
 ```
 
 ---

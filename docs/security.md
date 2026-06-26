@@ -35,19 +35,29 @@ Pourquoi deux bots ?
 ```
 Agent LLM
   │
-  ├── warden-mcp (MCP server, port 3005)
+  ├── get-secret.sh (lecture Bitwarden)
   │     │
-  │     ├── keychain_get_password("openrouter")   → token API
-  │     ├── keychain_get_password("huggingface")   → token API
-  │     └── keychain_get_password("github")        → token API
+  │     ├── "telegram_confirm_bot"   → token Telegram
+  │     ├── "telegram_chat_id"       → chat ID (optionnel)
+  │     └── (autres secrets)          → extensible
   │
-  └── get-secret.sh (fallback si MCP indisponible)
+  └── Fichier masterpass (un seul fichier, ~/.config/hermes-gatekeeper/masterpass)
         │
-        └── bw get password → stdout
+        └── Contient le master password Bitwarden (chmod 600)
 
-⚠️ NOREVEAL = true : le serveur MCP ne révèle PAS les secrets
-   (contourné par le script fallback si nécessaire)
+🔒 Zéro cache : les tokens ne sont jamais stockés en fichier
+📝 Logs : chaque lecture/action est horodatée dans ~/.local/share/hermes-gatekeeper/logs/
 ```
+
+### 3b. Comparaison : Avant vs Après P1
+
+| Aspect | Avant (cache fichier) | Après (P1 — zéro cache) |
+|--------|----------------------|------------------------|
+| Token Telegram | Fichier `~/.hermes/secrets/telegram-confirm-token` | Bitwarden uniquement |
+| Token GitHub | Fichier `~/.hermes/secrets/github` | Bitwarden uniquement |
+| Token OpenRouter | Fichier `~/.hermes/secrets/openrouter` | Bitwarden uniquement |
+| Surface d'attaque | 4+ fichiers en clair | 1 seul fichier (masterpass, chmod 600) |
+| Persistance | Perdu si backup incomplet | Bitwarden = source of truth |
 
 ### 4. Menaces et contre-mesures
 

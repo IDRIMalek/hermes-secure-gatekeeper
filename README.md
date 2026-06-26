@@ -1,0 +1,191 @@
+# 🔐 Hermes Secure Gatekeeper
+
+**Confirmation sécurisée en 2 étapes pour agents LLM**
+
+> Bitwarden (mots de passe) + Telegram (confirmation humaine)
+> Provider-agnostic : Hermes, Claude, GPT, DeepSeek, local…
+
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+![Status: Production Ready](https://img.shields.io/badge/Status-Production%20Ready-green)
+
+---
+
+## 📖 Pourquoi ce projet ?
+
+Les agents LLM (Hermes, Claude Code, Codex, etc.) ont besoin de **secrets** (tokens API, mots de passe) et parfois de **confirmation humaine** avant des actions critiques.
+
+Ce projet offre une **architecture zero-trust** :
+
+| Problème | Solution |
+|----------|----------|
+| ✅ Tokens en clair dans les prompts | → Stockage dans **Bitwarden**, lecture via MCP |
+| ✅ Agent agit sans ton accord | → **Sondage Telegram** Oui/Non avant chaque action critique |
+| ✅ Pas de traçabilité | → Logs horodatés des confirmations |
+| ✅ Verrouillage fournisseur | → **Provider-agnostic**, fonctionne avec tout LLM |
+
+---
+
+## 🏗️ Architecture
+
+```
+Agent LLM (n'importe lequel)
+    │
+    ├── Lit les tokens → warden-mcp → Bitwarden
+    │
+    └── Action critique ?
+         │
+         ▼
+    send-poll.sh ──→ Telegram Poll (✅ Oui / ❌ Non)
+         │                    │
+         │              ┌─────┴─────┐
+         │              │           │
+         ▼              ▼           ▼
+    exit 0          ✅ Oui      ❌ Non
+    (Action         (Confirmé)  (Bloqué)
+     autorisée)
+```
+
+### Flux complet
+
+1. L'agent a besoin d'un **token** → le lit dans Bitwarden via `warden-mcp`
+2. L'agent veut une **action critique** → lance `send-poll.sh`
+3. Un sondage Telegram apparaît sur ton téléphone
+4. Tu votes **✅ Oui** ou **❌ Non**
+5. Le script retourne `exit 0` (confirmé) ou `exit 1` (bloqué)
+6. L'agent exécute ou annule l'action
+
+---
+
+## 🚀 Installation
+
+```bash
+# 1. Cloner le dépôt
+git clone https://github.com/IDRIMalek/hermes-secure-gatekeeper.git
+cd hermes-secure-gatekeeper
+
+# 2. Installer (copie les scripts, crée les chemins)
+bash install.sh
+
+# 3. Configurer Bitwarden
+#   - Crée une entrée "telegram_confirm_bot" avec le token de ton bot
+#   - Stocke tes tokens API dans Bitwarden
+
+# 4. Configurer Telegram
+#   - Crée un bot via @BotFather
+#   - Le token dans Bitwarden (nom: telegram_confirm_bot)
+#   - Envoie /start à ton bot
+
+# 5. Tester
+bash scripts/send-poll.sh "Test installation"  # ← tu reçois un sondage !
+```
+
+---
+
+## 📦 Scripts
+
+| Script | Rôle |
+|--------|------|
+| `scripts/send-poll.sh` | Envoie un sondage ✅/❌ et attend la réponse |
+| `scripts/send-confirmation.sh` | Notification simple (pas de vote) |
+| `scripts/poll-helper.py` | Helper Python qui écoute la réponse (interne) |
+| `scripts/get-secret.sh` | Lit un secret depuis Bitwarden (fallback) |
+
+### Usage
+
+```bash
+# Sondage (vote Oui/Non requis)
+bash scripts/send-poll.sh "Redémarrer le serveur"
+
+# Avec chat_id personnalisé
+bash scripts/send-poll.sh "Action critique" 1749765412 120
+
+# Notification simple
+bash scripts/send-confirmation.sh "Déploiement terminé"
+```
+
+---
+
+## 🔧 Intégration avec les agents LLM
+
+### Hermes Agent
+
+Ajoute dans ta config MCP :
+
+```yaml
+# ~/.hermes/config.yaml
+mcp_servers:
+  warden:
+    url: http://localhost:3005/sse  # warden-mcp
+```
+
+Puis dans ton prompt système :
+
+```
+Tu disposes de send-poll.sh pour les actions critiques.
+Avant toute commande sudo ou destructive :
+  1. Envoie un sondage via send-poll.sh "description"
+  2. Attends exit 0 (confirmé) avant d'agir
+  3. Si exit 1 (bloqué), n'exécute PAS l'action
+```
+
+### Claude Code / Codex
+
+```bash
+# Ajoute ceci à ton workflow
+# ~/.claude/settings.json
+{
+  "tools": [
+    {
+      "name": "confirm-action",
+      "command": "bash /path/to/hermes-secure-gatekeeper/scripts/send-poll.sh"
+    }
+  ]
+}
+```
+
+---
+
+## 🔒 Sécurité
+
+| Principe | Détail |
+|----------|--------|
+| **Zero-trust** | L'agent n'a jamais accès direct aux secrets en clair |
+| **Deux facteurs** | Tokens (Bitwarden) + Confirmation humaine (Telegram) |
+| **Jamais de sudo** | L'agent ne peut pas exécuter sudo — c'est toi qui tapes |
+| **Air gap** | Le bot de confirmation est **dédié** (pas de conflit avec le bot principal) |
+| **Traçabilité** | Chaque confirmation est horodatée et loggée |
+
+---
+
+## 🧪 Exemple complet
+
+```bash
+# 1. L'agent veut redémarrer le service
+bash scripts/send-poll.sh "Redémarrer warden-mcp.service"
+
+# 2. Tu reçois sur Telegram :
+#    🔐 Confirmation: Redémarrer warden-mcp.service
+#    ✅ Oui, confirmer    ❌ Non, bloquer
+
+# 3. Tu votes ✅ Oui
+#    → exit 0 (confirmé)
+#    → L'agent exécute : sudo systemctl restart warden-mcp
+
+# 4. Tu votes ❌ Non
+#    → exit 1 (bloqué)
+#    → L'agent annule, message : "Action bloquée par l'utilisateur"
+```
+
+---
+
+## 📄 Licence
+
+MIT — libre d'utiliser, modifier, partager.
+
+---
+
+## 🤝 Contribuer
+
+Les PRs sont les bienvenues ! Voir [CONTRIBUTING.md](CONTRIBUTING.md)
+
+> **Inspiré par** : Hermes Agent, warden-mcp, Bitwarden CLI, Telegram Bot API

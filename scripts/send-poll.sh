@@ -1,43 +1,42 @@
 #!/bin/bash
 # send-poll.sh — Sondage Telegram Oui/Non pour confirmation d'actions
-# Usage: bash send-poll.sh "Description action" [chat_id] [timeout_secs] [logfile]
+# Usage: bash send-poll.sh "Description action" [chat_id] [timeout_secs]
 # Exit : 0 = confirmé, 1 = refusé/timeout
 #
-# Sécurité :
-#   - Token Telegram lu depuis Bitwarden via get-secret.sh
-#   - Aucun token en cache fichier
-#   - Log horodaté de chaque confirmation (P2)
+# Configuration (priorité décroissante) :
+#   - Variables d'environnement
+#   - ~/.config/hermes-gatekeeper/gatekeeper.conf
+#   - Valeurs par défaut (voir lib/init.sh)
 #
 # Projet : https://github.com/IDRIMalek/hermes-secure-gatekeeper
 set -euo pipefail
 
-# ── Chemins portables ──
+# ── Charger l'initialisation portable (P3) ──
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-LOG_DIR="${HERMES_GATEKEEPER_LOGS:-${HOME}/.local/share/hermes-gatekeeper/logs}"
-LOG_FILE="${4:-${LOG_DIR}/confirmations.log}"
-mkdir -p "$(dirname "${LOG_FILE}")"
+source "${SCRIPT_DIR}/../lib/init.sh"
 
 # ── Arguments ──
 ACTION="${1:-Action non spécifiée}"
 CHAT_ID="${2:-}"
-TIMEOUT="${3:-120}"
+TIMEOUT="${3:-${POLL_DEFAULT_TIMEOUT}}"
 
 # ── Récupérer le token Telegram depuis Bitwarden (P1) ──
-TOKEN="$(${SCRIPT_DIR}/get-secret.sh "telegram_confirm_bot" 2>/dev/null)" || {
+TOKEN="$(get_secret "${TELEGRAM_BITWARDEN_ENTRY}")" || {
     echo "❌ Token Telegram introuvable dans Bitwarden"
-    echo "   → Ajoute une entrée 'telegram_confirm_bot' avec le token de ton bot"
+    echo "   → Ajoute une entrée '${TELEGRAM_BITWARDEN_ENTRY}' avec le token de ton bot"
+    echo "   → Ou change TELEGRAM_BITWARDEN_ENTRY dans gatekeeper.conf"
     exit 1
 }
 
-# ── Si pas de CHAT_ID, essayer de le lire depuis Bitwarden ──
+# ── Si pas de CHAT_ID, essayer depuis Bitwarden ──
 if [ -z "${CHAT_ID}" ]; then
-    CHAT_ID="$("${SCRIPT_DIR}/get-secret.sh" "telegram_chat_id" 2>/dev/null)" || {
-        echo "❌ CHAT_ID manquant. Passe-le en arg 2 ou crée 'telegram_chat_id' dans Bitwarden"
+    CHAT_ID="$(get_secret "${TELEGRAM_CHAT_BITWARDEN_ENTRY}" 2>/dev/null)" || {
+        echo "❌ CHAT_ID manquant. Passe-le en arg 2 ou crée"
+        echo "   '${TELEGRAM_CHAT_BITWARDEN_ENTRY}' dans Bitwarden"
         exit 1
     }
 fi
 
-TIMESTAMP="$(date '+%Y-%m-%d %H:%M:%S')"
 echo "🔐 Sondage : ${ACTION}"
 
 # ── 1. Envoyer le sondage Telegram ──
@@ -53,7 +52,7 @@ OK_FLAG="$(echo "${POLL_RESP}" | python3 -c "import json,sys;print(json.load(sys
 if [ "${OK_FLAG}" != "True" ]; then
     echo "❌ Erreur envoi sondage :"
     echo "${POLL_RESP}"
-    echo "${TIMESTAMP} | ${ACTION} | ERREUR_ENVOI | ${CHAT_ID}" >> "${LOG_FILE}"
+    logger "ERREUR_ENVOI" "${ACTION}" "${CHAT_ID}"
     exit 1
 fi
 
@@ -62,7 +61,7 @@ MSG_ID="$(echo "${POLL_RESP}" | python3 -c "import json,sys;print(json.load(sys.
 echo "✅ Sondage #${MSG_ID} envoyé"
 
 # ── 4. Attendre la réponse (via poll-helper.py) ──
-python3 "${SCRIPT_DIR}/poll-helper.py" "${TOKEN}" "${CHAT_ID}" "${MSG_ID}" "${TIMEOUT}"
+python3 "${PROJECT_ROOT}/scripts/poll-helper.py" "${TOKEN}" "${CHAT_ID}" "${MSG_ID}" "${TIMEOUT}"
 RC=$?
 
 # ── 5. Notifier + Logger (P2) ──
@@ -72,7 +71,7 @@ if [ "${RC}" = "0" ]; then
       -d "text=✅ Confirmé: ${ACTION}" \
       -d "reply_to_message_id=${MSG_ID}" > /dev/null
     echo "✅ CONFIRMÉ"
-    echo "${TIMESTAMP} | ${ACTION} | CONFIRMÉ | ${CHAT_ID}" >> "${LOG_FILE}"
+    logger "CONFIRMÉ" "${ACTION}" "${CHAT_ID}"
     exit 0
 else
     curl -s "https://api.telegram.org/bot${TOKEN}/sendMessage" \
@@ -80,6 +79,6 @@ else
       -d "text=❌ Bloqué: ${ACTION}" \
       -d "reply_to_message_id=${MSG_ID}" > /dev/null
     echo "❌ BLOQUÉ"
-    echo "${TIMESTAMP} | ${ACTION} | BLOQUÉ | ${CHAT_ID}" >> "${LOG_FILE}"
+    logger "BLOQUÉ" "${ACTION}" "${CHAT_ID}"
     exit 1
 fi

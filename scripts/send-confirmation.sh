@@ -1,32 +1,32 @@
 #!/bin/bash
 # send-confirmation.sh — Notification Telegram pour actions critiques
-# Usage: bash send-confirmation.sh "Description" [chat_id] [logfile]
+# Usage: bash send-confirmation.sh "Description" [chat_id]
 #
 # Sécurité :
-#   - Token Telegram lu depuis Bitwarden via get-secret.sh
+#   - Token Telegram lu depuis Bitwarden via get-secret.sh (via lib/init.sh)
 #   - Aucun token en cache fichier
+#   - Log horodaté via la fonction logger() de init.sh
 #
 # Projet : https://github.com/IDRIMalek/hermes-secure-gatekeeper
 set -euo pipefail
 
+# ── Charger l'initialisation portable (P3) ──
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-LOG_DIR="${HERMES_GATEKEEPER_LOGS:-${HOME}/.local/share/hermes-gatekeeper/logs}"
-LOG_FILE="${3:-${LOG_DIR}/confirmations.log}"
-mkdir -p "$(dirname "${LOG_FILE}")"
+source "${SCRIPT_DIR}/../lib/init.sh"
 
 ACTION="${1:-Action non spécifiée}"
 CHAT_ID="${2:-}"
 
 # ── Token depuis Bitwarden (P1) ──
-TOKEN="$("${SCRIPT_DIR}/get-secret.sh" "telegram_confirm_bot" 2>/dev/null)" || {
+TOKEN="$(get_secret "${TELEGRAM_BITWARDEN_ENTRY}")" || {
     echo "❌ Token Telegram introuvable dans Bitwarden"
-    echo "   → Ajoute une entrée 'telegram_confirm_bot'"
+    echo "   → Ajoute une entrée '${TELEGRAM_BITWARDEN_ENTRY}'"
     exit 1
 }
 
 # ── Chat ID depuis Bitwarden si absent ──
 if [ -z "${CHAT_ID}" ]; then
-    CHAT_ID="$("${SCRIPT_DIR}/get-secret.sh" "telegram_chat_id" 2>/dev/null)" || {
+    CHAT_ID="$(get_secret "${TELEGRAM_CHAT_BITWARDEN_ENTRY}")" || {
         echo "❌ CHAT_ID manquant"
         exit 1
     }
@@ -47,6 +47,6 @@ curl -s -X POST "https://api.telegram.org/bot${TOKEN}/sendMessage" \
   -d "parse_mode=Markdown" \
   -d "disable_notification=false" > /dev/null
 
-# ── Logger (P2) ──
-echo "${TIMESTAMP} | ${ACTION} | NOTIFICATION | ${CHAT_ID}" >> "${LOG_FILE}"
+# ── Logger (P2) via init.sh ──
+logger "NOTIFICATION" "${ACTION}" "${CHAT_ID}"
 echo "✅ Notification envoyée"

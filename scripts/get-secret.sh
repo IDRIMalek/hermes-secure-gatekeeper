@@ -4,12 +4,15 @@
 # Exemple: ./get-secret.sh telegram_confirm_bot
 #
 # Portable : pas de chemins durs, pas de tokens en cache.
-# Le master password est lu depuis BW_MASTER_PASS (env) ou depuis
-# le fichier pointé par BW_MASTER_PASS_FILE (~/.config/hermes-gatekeeper/masterpass)
+# Configuration via lib/init.sh (env vars > gatekeeper.conf > defaults)
 #
 # Projet : https://github.com/IDRIMalek/hermes-secure-gatekeeper
 
 set -euo pipefail
+
+# ── Charger l'initialisation portable (P3) ──
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+source "${SCRIPT_DIR}/../lib/init.sh"
 
 NAME="$1"
 if [ -z "${NAME}" ]; then
@@ -17,21 +20,16 @@ if [ -z "${NAME}" ]; then
     exit 1
 fi
 
-# ── Chemins portables ──
-SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-CONFIG_DIR="${BW_GATEKEEPER_CONFIG:-${HOME}/.config/hermes-gatekeeper}"
-MASTER_PASS_FILE="${BW_MASTER_PASS_FILE:-${CONFIG_DIR}/masterpass}"
-
-# ── Récupérer le master password ──
+# ── Récupérer le master password (env > file) ──
 if [ -n "${BW_MASTER_PASS:-}" ]; then
     # Priorité 1 : variable d'environnement
     :
-elif [ -f "${MASTER_PASS_FILE}" ]; then
+elif [ -f "${BW_MASTER_PASS_FILE}" ]; then
     # Priorité 2 : fichier de configuration
-    BW_MASTER_PASS="$(cat "${MASTER_PASS_FILE}")"
+    BW_MASTER_PASS="$(cat "${BW_MASTER_PASS_FILE}")"
 else
     echo "❌ Master password introuvable.
-       → Exporte BW_MASTER_PASS ou crée ${MASTER_PASS_FILE} (chmod 600)" >&2
+       → Exporte BW_MASTER_PASS ou crée ${BW_MASTER_PASS_FILE} (chmod 600)" >&2
     exit 1
 fi
 export BW_MASTER_PASS

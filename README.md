@@ -89,7 +89,8 @@ bash scripts/send-poll.sh "Test installation"  # ← tu reçois un sondage !
 | `scripts/send-poll.sh` | Envoie un sondage ✅/❌ et attend la réponse |
 | `scripts/send-confirmation.sh` | Notification simple (pas de vote) |
 | `scripts/poll-helper.py` | Helper Python qui écoute la réponse (interne) |
-| `scripts/get-secret.sh` | Lit un secret depuis Bitwarden (fallback) |
+| `scripts/get-secret.sh` | Lit un secret depuis Bitwarden |
+| `lib/init.sh` | **Librairie partagée** : configuration, logger, secrets |
 
 ### Usage
 
@@ -104,6 +105,29 @@ bash scripts/send-poll.sh "Action critique" 1749765412 120
 bash scripts/send-confirmation.sh "Déploiement terminé"
 ```
 
+### Configuration
+
+**3 niveaux de configuration** (du + prioritaire au -) :
+
+| Niveau | Exemple | Usage |
+|--------|---------|-------|
+| 1. Variable d'environnement | `export HERMES_GATEKEEPER_LOGS=/custom/logs` | Session, CI, conteneurs |
+| 2. Fichier config | `~/.config/hermes-gatekeeper/gatekeeper.conf` | Installation fixe |
+| 3. Défaut | `~/.local/share/hermes-gatekeeper/` | Aucune config requise |
+
+Toutes les variables configurables :
+
+| Variable | Défaut | Description |
+|----------|--------|-------------|
+| `HERMES_GATEKEEPER_DIR` | `~/.local/share/hermes-gatekeeper` | Racine d'installation |
+| `HERMES_GATEKEEPER_CONFIG` | `~/.config/hermes-gatekeeper` | Dossier de configuration |
+| `HERMES_GATEKEEPER_LOGS` | `${HERMES_GATEKEEPER_DIR}/logs` | Dossier des logs |
+| `BW_MASTER_PASS_FILE` | `${HERMES_GATEKEEPER_CONFIG}/masterpass` | Fichier master password |
+| `BW_MASTER_PASS` | *(fichier)* | Master password (env var) |
+| `TELEGRAM_BITWARDEN_ENTRY` | `telegram_confirm_bot` | Nom de l'entrée Bitwarden pour le token Telegram |
+| `TELEGRAM_CHAT_BITWARDEN_ENTRY` | `telegram_chat_id` | Nom de l'entrée Bitwarden pour le chat ID |
+| `POLL_DEFAULT_TIMEOUT` | `120` | Timeout par défaut des sondages (secondes) |
+
 ### Configuration requise (Bitwarden)
 
 Le système lit **directement dans Bitwarden** — aucun fichier token sur le disque :
@@ -115,7 +139,7 @@ Le système lit **directement dans Bitwarden** — aucun fichier token sur le di
 
 ### Logs
 
-Toutes les confirmations sont horodatées dans `~/.local/share/hermes-gatekeeper/logs/confirmations.log` :
+Toutes les confirmations sont horodatées dans le dossier configurable `$HERMES_GATEKEEPER_LOGS/confirmations.log` :
 
 ```
 2026-06-26 15:30:12 | Redémarrer le serveur | CONFIRMÉ | 1749765412
